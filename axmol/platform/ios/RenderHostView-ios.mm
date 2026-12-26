@@ -56,6 +56,7 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
 #import <QuartzCore/QuartzCore.h>
 
 #import "axmol/base/Director.h"
+#import "axmol/base/EventDispatcher.h"
 #import "axmol/base/PointerEvent.h"
 #import "axmol/base/InputSystem.h"
 #import "axmol/platform/ios/InputView-ios.h"
@@ -83,6 +84,7 @@ using namespace ax::rhi;
 @property(nonatomic) InputHostView* inputHost;
 @property(nonatomic, readwrite, assign) BOOL isKeyboardShown;
 @property(nonatomic, copy) NSNotification* keyboardShowNotification;
+@property(nonatomic, assign) CGSize lastNotifiedViewSize;
 @end
 
 @implementation RenderHostView
@@ -317,6 +319,16 @@ static ax::Rect convertKeyboardRectToViewport(CGRect rect, CGSize viewSize)
         renderView->updateSurfaceMetrics(
             ax::Vec2(static_cast<float>(viewSize.width), static_cast<float>(viewSize.height)), self.contentScaleFactor,
             true);
+
+        // Design resolution, viewport and drawable are final at this point. pc/winrt dispatch EVENT_WINDOW_RESIZED
+        // from their window callbacks, iOS never did, so listeners were not notified on device rotation.
+        if (!CGSizeEqualToSize(viewSize, self.lastNotifiedViewSize))
+        {
+            self.lastNotifiedViewSize = viewSize;
+
+            ax::Size size(static_cast<float>(viewSize.width), static_cast<float>(viewSize.height));
+            director->getEventDispatcher()->dispatchCustomEvent(ax::RenderView::EVENT_WINDOW_RESIZED, &size);
+        }
     }
 
     // Avoid flicker. Issue #350
